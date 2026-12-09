@@ -59,6 +59,30 @@ async function loadCart(customerId) {
   return { items: result, count: result.reduce((n, i) => n + i.quantity, 0) };
 }
 
+/**
+ * Same shape as loadCart() but for a single product, used by "Buy now" so a
+ * one-off purchase never has to touch (or empty) the buyer's real cart.
+ */
+async function loadBuyNowItem(productId, quantity) {
+  const qty = Math.max(1, Number(quantity) || 1);
+  const { rows } = await queryProducts((fields) => supabaseAdmin.from('products').select(fields).eq('id', productId));
+  const product = rows[0] ? toProduct(rows[0]) : null;
+  if (!product) return { items: [], count: 0 };
+  return {
+    items: [
+      {
+        id: product.id,
+        productId: product.id,
+        quantity: qty,
+        product,
+        lineTotal: product.price * qty,
+        available: product.inStock && qty <= product.stock,
+      },
+    ],
+    count: qty,
+  };
+}
+
 /** GET /api/customer/cart */
 router.get('/cart', async (req, res) => {
   try {
@@ -311,7 +335,10 @@ const orderNumber = () => {
 /** GET /api/customer/checkout/summary — cart grouped by store with shipping/tax */
 router.get('/checkout/summary', async (req, res) => {
   try {
-    const cart = await loadCart(req.user.id);
+    const { buyNowProductId, buyNowQty } = req.query;
+    const cart = buyNowProductId
+      ? await loadBuyNowItem(buyNowProductId, buyNowQty)
+      : await loadCart(req.user.id);
     const groups = groupByStore(cart.items);
     const settings = await loadStoreSettings([...groups.keys()]);
     const stores = [...groups.entries()].map(([storeId, items]) => {
@@ -359,7 +386,7 @@ router.post('/checkout', async (req, res) => {
     if (platform.ordersPaused) {
       return bad(res, 'New orders are temporarily paused on Escro. Your cart is saved — please try again later.', 503);
     }
-    const { addressId, notes } = req.body || {};
+    const { addressId, notes, buyNow } = req.body || {};
     let address = req.body?.address;
 
     if (addressId) {
@@ -378,8 +405,10 @@ router.post('/checkout', async (req, res) => {
       if (req.body.saveAddress) await saveAddress(req.user.id, address, false);
     }
 
-    const cart = await loadCart(req.user.id);
-    if (!cart.items.length) return bad(res, 'Your cart is empty');
+    const cart = buyNow?.productId
+      ? await loadBuyNowItem(buyNow.productId, buyNow.quantity)
+      : await loadCart(req.user.id);
+    if (!cart.items.length) return bad(res, buyNow?.productId ? 'This product is no longer available' : 'Your cart is empty');
     const unavailable = cart.items.filter((i) => !i.available);
     if (unavailable.length) {
       return bad(res, `Some items are no longer available in that quantity: ${unavailable.map((i) => i.product.name).join(', ')}`);
@@ -445,14 +474,17 @@ router.post('/checkout', async (req, res) => {
       if (escrowError) throw escrowError;
     }
 
-    // Reserve stock and empty the cart.
+    // Reserve stock. "Buy now" checks out a single product without ever touching
+    // the buyer's real cart, so only clear cart_items for an actual cart checkout.
     for (const item of cart.items) {
       await supabaseAdmin
         .from('products')
         .update({ quantity: Math.max(0, item.product.stock - item.quantity) })
         .eq('id', item.productId);
     }
-    await supabaseAdmin.from('cart_items').delete().eq('customer_id', req.user.id);
+    if (!buyNow?.productId) {
+      await supabaseAdmin.from('cart_items').delete().eq('customer_id', req.user.id);
+    }
 
     const orders = await fetchOrders(req.user.id, (q) => q.in('id', created));
     res.status(201).json({ status: 'success', data: { orders, testMode: true } });

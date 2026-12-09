@@ -299,7 +299,7 @@ const GeneralSettings = ({ profile, onSaved }: GeneralSettingsProps) => {
       {error && <LoadError error={error} />}
 
       {/* Actions */}
-      <div className="sticky bottom-20 z-10 flex flex-col-reverse gap-2 rounded-3xl bg-cream/90 p-2 backdrop-blur sm:static sm:flex-row sm:items-center sm:justify-end sm:bg-transparent sm:p-0 sm:backdrop-blur-none lg:bottom-4">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
         {saved && !dirty && (
           <span role="status" className="flex items-center justify-center gap-1.5 text-sm font-semibold text-emerald-700 sm:mr-auto">
             <CheckCircle2 size={16} /> Changes saved
