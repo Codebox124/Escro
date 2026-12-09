@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -239,6 +239,23 @@ export default function OrdersPage() {
 
   useEffect(() => {
     Promise.resolve().then(load);
+  }, [load]);
+
+  // Quietly re-poll the list while any order is still waiting on a courier to
+  // accept, so "Looking for a courier" flips to "Courier assigned" on its own
+  // instead of needing a manual refresh.
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const waitingOnCourier = ordersRef.current.some(
+        (o) =>
+          !["delivered", "completed", "cancelled", "refunded"].includes(o.status) &&
+          (!o.delivery || o.delivery.status === "pending")
+      );
+      if (waitingOnCourier) load();
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   // Deep link from checkout success: /dashboard/orders#order-<id>

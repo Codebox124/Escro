@@ -148,11 +148,15 @@ function ProductView({ product, related }: { product: ShopProduct; related: Shop
     await addToCart(product, qty);
     setPending(null);
   };
-  const onBuyNow = async () => {
-    setPending("buy");
-    const ok = await addToCart(product, qty);
-    setPending(null);
-    if (ok) router.push("/dashboard/cart");
+  const onBuyNow = () => {
+    // Hand this single product straight to checkout without adding it to the
+    // cart, so it never affects (or depends on) whatever's already in there.
+    try {
+      sessionStorage.setItem("escro:buyNow", JSON.stringify({ productId: product.id, quantity: qty }));
+    } catch {
+      /* sessionStorage unavailable: checkout falls back to the regular cart */
+    }
+    router.push("/dashboard/checkout");
   };
 
   return (
@@ -346,6 +350,19 @@ function ProductView({ product, related }: { product: ShopProduct; related: Shop
             </p>
           )}
 
+          {/* Product details (ahead of the escrow explainer: the "Escrow protected" badge up top already covers that) */}
+          <section className="surface-card mt-6 p-5 sm:p-6">
+            <p className="eyebrow font-space text-emerald-700">Details</p>
+            <h2 className="mt-2 text-xl font-extrabold tracking-[-0.02em] text-ink">About this product</h2>
+            {product.description ? (
+              <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-black/65">
+                {product.description}
+              </p>
+            ) : (
+              <p className="mt-3 text-sm text-black/45">The seller hasn&apos;t added a description yet.</p>
+            )}
+          </section>
+
           {/* Escrow explainer */}
           <div className="relative mt-6 overflow-hidden rounded-3xl bg-ink p-5 text-white sm:p-6">
             <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-lime/15 blur-2xl" />
@@ -408,19 +425,6 @@ function ProductView({ product, related }: { product: ShopProduct; related: Shop
           )}
         </div>
       </div>
-
-      {/* Description */}
-      <section className="surface-card mt-8 p-5 sm:p-7">
-        <p className="eyebrow font-space text-emerald-700">Details</p>
-        <h2 className="mt-2 text-xl font-extrabold tracking-[-0.02em] text-ink sm:text-2xl">About this product</h2>
-        {product.description ? (
-          <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-black/65 sm:text-base">
-            {product.description}
-          </p>
-        ) : (
-          <p className="mt-3 text-sm text-black/45">The seller hasn&apos;t added a description yet.</p>
-        )}
-      </section>
 
       {/* Related */}
       {related.length > 0 && (
