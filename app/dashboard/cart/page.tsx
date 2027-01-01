@@ -392,7 +392,7 @@ function CartRow({
             type="button"
             disabled={busy}
             onClick={onRemove}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-black/55 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            className="ml-auto inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-black/55 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
           >
             <IconTrash className="h-4 w-4" />
             Remove

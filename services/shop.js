@@ -51,9 +51,21 @@ export const buyerService = {
   addAddress: (address) => unwrap(api.post('/customer/addresses', address)),
   deleteAddress: (id) => unwrap(api.delete(`/customer/addresses/${id}`)),
 
-  /** → { stores:[{ store, items, subtotal, shipping, tax, total }], itemCount, subtotal, shipping, tax, total, unavailable[] } */
-  getCheckoutSummary: () => unwrap(api.get('/customer/checkout/summary')),
-  /** payload: { addressId } or { address, saveAddress }, plus notes → { orders, testMode } */
+  /**
+   * → { stores:[{ store, items, subtotal, shipping, tax, total }], itemCount, subtotal, shipping, tax, total, unavailable[] }
+   * Pass buyNow ({ productId, quantity }) to price a single "Buy now" product instead of the cart.
+   */
+  getCheckoutSummary: (buyNow) =>
+    unwrap(
+      api.get('/customer/checkout/summary', {
+        params: buyNow ? { buyNowProductId: buyNow.productId, buyNowQty: buyNow.quantity } : undefined,
+      })
+    ),
+  /**
+   * payload: { addressId } or { address, saveAddress }, plus notes, plus optional
+   * buyNow: { productId, quantity } to check out that one product without touching the cart.
+   * → { orders, testMode }
+   */
   checkout: (payload) => unwrap(api.post('/customer/checkout', payload)),
 
   /** → { orders, stats: { total, active, completed, cancelled, inEscrow } } */

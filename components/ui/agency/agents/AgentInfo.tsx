@@ -95,7 +95,7 @@ function AgentInfo({ agent, onClose, onRemove }: AgentInfoProps) {
 
           <dl className='grid grid-cols-2 gap-3'>
             {metrics.map((m) => (
-              <div key={m.label} className='rounded-2xl bg-cream/60 p-4'>
+              <div key={m.label} className='rounded-2xl bg-cream/60 p-5'>
                 <dt className={monoLabel}>{m.label}</dt>
                 <dd className='mt-1 font-space text-2xl font-bold text-ink'>{Number(m.value) || 0}</dd>
               </div>

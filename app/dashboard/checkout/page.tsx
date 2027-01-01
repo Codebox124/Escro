@@ -131,6 +131,25 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { items: cartItems, loading: cartLoading, refresh } = useCart();
 
+  // "Buy now" hands off a single product here via sessionStorage instead of the
+  // cart, so a one-off purchase never adds to (or depends on) whatever's already
+  // in the buyer's cart. Read once, synchronously, before the first summary fetch.
+  const [buyNow] = useState<{ productId: string; quantity: number } | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem("escro:buyNow");
+      if (!raw) return null;
+      sessionStorage.removeItem("escro:buyNow");
+      const parsed = JSON.parse(raw);
+      if (parsed?.productId && Number(parsed.quantity) > 0) {
+        return { productId: String(parsed.productId), quantity: Number(parsed.quantity) };
+      }
+    } catch {
+      // malformed or missing: fall back to the normal cart checkout
+    }
+    return null;
+  });
+
   const [summary, setSummary] = useState<Summary | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,7 +172,7 @@ export default function CheckoutPage() {
     setLoadError(null);
     try {
       const [s, a] = await Promise.all([
-        buyerService.getCheckoutSummary() as Promise<Summary>,
+        buyerService.getCheckoutSummary(buyNow ?? undefined) as Promise<Summary>,
         buyerService.getAddresses() as Promise<{ addresses: Address[] }>,
       ]);
       setSummary(s);
@@ -168,17 +187,18 @@ export default function CheckoutPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [buyNow]);
 
   useEffect(() => {
     Promise.resolve().then(load);
   }, [load]);
 
-  // Nothing to check out → back to the cart (but not after a successful order).
+  // Nothing to check out → back to the cart (but not after a successful order,
+  // and not for a "Buy now" purchase, which doesn't touch the cart at all).
   useEffect(() => {
-    if (result || cartLoading) return;
+    if (result || cartLoading || buyNow) return;
     if (cartItems.length === 0) router.replace("/dashboard/cart");
-  }, [cartItems.length, cartLoading, result, router]);
+  }, [cartItems.length, cartLoading, result, router, buyNow]);
 
   const errors = validate(form);
   const formValid = Object.keys(errors).length === 0;
@@ -226,9 +246,11 @@ export default function CheckoutPage() {
         // optional exact drop-off pin (also saved with the address when "save" is ticked)
         ...(pin ? { lat: pin.lat, lng: pin.lng } : {}),
       };
-      const payload = usingNew
-        ? { address, saveAddress, notes: notes.trim() || undefined }
-        : { addressId: selected, notes: notes.trim() || undefined };
+      const payload = {
+        ...(usingNew ? { address, saveAddress } : { addressId: selected }),
+        notes: notes.trim() || undefined,
+        ...(buyNow ? { buyNow } : {}),
+      };
       const res = (await buyerService.checkout(payload)) as {
         orders: CreatedOrder[];
         testMode?: boolean;
