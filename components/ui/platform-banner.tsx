@@ -149,7 +149,9 @@ export function PlatformBanner({ audience = "buyer", className = "" }: PlatformB
 
   useEffect(() => {
     load()
-    const timer = window.setInterval(load, 60_000)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") load()
+    }, 5 * 60_000)
     window.addEventListener(PLATFORM_STATUS_EVENT, load)
     return () => {
       window.clearInterval(timer)
