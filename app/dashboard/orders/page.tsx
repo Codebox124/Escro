@@ -793,6 +793,7 @@ function DeliveryTracker({ order, onRefresh }: { order: Order; onRefresh: (id: s
     if (!live) return;
     const id = order.id;
     const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
       onRefresh(id).finally(() => setNow(Date.now()));
     }, 20000);
     return () => window.clearInterval(timer);

@@ -8,8 +8,11 @@ import { type ChatThread, type RequestStatus, errorText } from '@/components/ui/
 import { btnGhostIcon, searchInput } from '../ui'
 import { clearPendingThread, peekPendingThread, requestPill, statusLabel } from '../projects/types'
 import ThreadList from './ThreadList'
+import { usePolling } from '@/hooks/use-polling'
 
-const POLL_MS = 10_000
+// The open conversation polls itself and refreshes this list on activity.
+const POLL_MS = 30_000
+const POLL_IDLE_MS = 120_000
 
 type LoadState = { key: number; threads: ChatThread[]; error: string | null }
 
@@ -43,7 +46,7 @@ function Inbox() {
 
   /** Silent refresh (keeps the current list on failure). */
   const refreshThreads = useCallback(() => {
-    messagesApi
+    return messagesApi
       .threads()
       .then((res: { threads?: ChatThread[] }) => {
         setState((prev) => (prev.error ? prev : { ...prev, threads: res?.threads ?? prev.threads }))
@@ -52,13 +55,7 @@ function Inbox() {
   }, [])
 
   // Keep unread counts / previews fresh
-  useEffect(() => {
-    if (state.error) return
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') refreshThreads()
-    }, POLL_MS)
-    return () => window.clearInterval(id)
-  }, [refreshThreads, state.error])
+  usePolling(refreshThreads, { interval: POLL_MS, maxInterval: POLL_IDLE_MS, enabled: !loading && !state.error })
 
   const select = (t: ChatThread) => {
     setSelectedId(t.requestId)

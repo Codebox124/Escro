@@ -12,8 +12,11 @@ import {
   isClosed,
 } from "./chat"
 import { ChatNotice } from "./ChatParts"
+import { usePolling } from "@/hooks/use-polling"
 
+// Quick while a chat is active, easing off when nothing is happening.
 const POLL_MS = 10_000
+const POLL_IDLE_MS = 60_000
 
 type Pending = { id: string; body: string; createdAt: string; state: "sending" | "failed"; error?: string }
 
@@ -40,7 +43,7 @@ export type ChatConversationProps = {
   className?: string
 }
 
-/** Conversation on a single service request: history, 10s polling, optimistic composer. */
+/** Conversation on a single service request: history, polling, optimistic composer. */
 export default function ChatConversation(props: ChatConversationProps) {
   // Re-mount per request so all local state resets cleanly when switching threads.
   return <ConversationInner key={props.requestId} {...props} />
@@ -86,13 +89,16 @@ function ConversationInner({
     const prevCount = countRef.current
     countRef.current = list.length
     setMessages(list)
-    if (prevCount !== null && prevCount !== list.length) onActivityRef.current?.()
+    const changed = prevCount !== null && prevCount !== list.length
+    if (changed) onActivityRef.current?.()
     const next = res?.requestStatus
     if (next && next !== statusRef.current) {
       statusRef.current = next
       setStatus(next)
       onStatusRef.current?.(next)
+      return true
     }
+    return changed
   }, [])
 
   // Initial load (and manual retries)
@@ -116,26 +122,12 @@ function ConversationInner({
     }
   }, [requestId, attempt, applyResponse])
 
-  // Poll for new messages while open
-  useEffect(() => {
-    if (error) return
-    let cancelled = false
-    const id = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return
-      messagesApi
-        .messages(requestId)
-        .then((res: { messages?: ChatMessage[]; requestStatus?: RequestStatus }) => {
-          if (!cancelled) applyResponse(res)
-        })
-        .catch(() => {
-          /* transient poll errors are ignored; the next tick retries */
-        })
-    }, POLL_MS)
-    return () => {
-      cancelled = true
-      window.clearInterval(id)
-    }
-  }, [requestId, error, applyResponse])
+  // Poll for new messages while open. Switching threads remounts this component,
+  // so a late response can't land in the wrong conversation.
+  const wakePolling = usePolling(
+    async () => applyResponse(await messagesApi.messages(requestId)),
+    { interval: POLL_MS, maxInterval: POLL_IDLE_MS, enabled: !loading && !error },
+  )
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
@@ -188,6 +180,7 @@ function ConversationInner({
   const submit = () => {
     const body = draft.trim()
     if (!body || closed) return
+    wakePolling()
     const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     setPending((p) => [...p, { id, body, createdAt: new Date().toISOString(), state: "sending" }])
     setDraft("")
